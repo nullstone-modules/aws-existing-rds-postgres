@@ -10,6 +10,7 @@ You are creating an application in Nullstone that needs to connect to an AWS RDS
 ## What does it do?
 
 - Creates an administrative lambda function that is used to gatekeep access to the AWS RDS Postgres Instance.
+- Creates an IAM role that the Nullstone agent assumes to read the instance's CloudWatch metrics and exported logs.
 - Exposes the same outputs as a normal postgres datastore.
 
 ## How to use

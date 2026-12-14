@@ -1,21 +1,43 @@
-resource "aws_iam_user" "log_reader" {
-  name = "log-reader-${local.resource_name}"
-  tags = local.tags
+locals {
+  // Built from names, never looked up, so a missing log group cannot fail the plan.
+  log_group_arns = [
+    for name in compact([local.cloudwatch_log_group_pg, local.cloudwatch_log_group_upgrade]) :
+    "arn:aws:logs:${local.region}:${local.account_id}:log-group:${name}"
+  ]
 }
 
-resource "aws_iam_access_key" "log_reader" {
-  user = aws_iam_user.log_reader.name
+// Assumed by the Nullstone agent to read logs and metrics; no long-lived keys.
+resource "aws_iam_role" "log_reader" {
+  name               = "log-reader-${local.resource_name}"
+  tags               = local.tags
+  assume_role_policy = data.aws_iam_policy_document.log_reader_assume.json
 }
 
-resource "aws_iam_user_policy" "log_reader" {
+data "aws_iam_policy_document" "log_reader_assume" {
+  statement {
+    effect = "Allow"
+
+    actions = [
+      "sts:AssumeRole",
+      "sts:SetSourceIdentity",
+    ]
+
+    principals {
+      type        = "AWS"
+      identifiers = [local.ns_agent_user_arn]
+    }
+  }
+}
+
+resource "aws_iam_role_policy" "log_reader" {
   name   = "AllowReadLogsAndMetrics"
-  user   = aws_iam_user.log_reader.name
+  role   = aws_iam_role.log_reader.name
   policy = data.aws_iam_policy_document.log_reader.json
 }
 
 data "aws_iam_policy_document" "log_reader" {
   dynamic "statement" {
-    for_each = len(local.enabled_logs) ? [1] : []
+    for_each = length(local.log_group_arns) > 0 ? [1] : []
 
     content {
       sid    = "AllowReadLogs"
@@ -30,10 +52,8 @@ data "aws_iam_policy_document" "log_reader" {
         "logs:Filter*"
       ]
 
-      resources = [
-        "arn:aws:logs:${local.region}:${local.account_id}:log-group:${local.cloudwatch_log_group_pg}",
-        "arn:aws:logs:${local.region}:${local.account_id}:log-group:${local.cloudwatch_log_group_upgrade}",
-      ]
+      // Log group actions need the bare ARN; log stream actions need the `:*` form.
+      resources = flatten([for arn in local.log_group_arns : [arn, "${arn}:*"]])
     }
   }
 
