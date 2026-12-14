@@ -18,6 +18,16 @@ output "db_master_secret_name" {
   description = "string ||| The name of the secret in AWS Secrets Manager containing the password"
 }
 
+output "db_hostname" {
+  value       = data.aws_db_instance.this.address
+  description = "string ||| The hostname of the postgres instance."
+}
+
+output "db_port" {
+  value       = data.aws_db_instance.this.port
+  description = "number ||| The port of the postgres instance."
+}
+
 output "db_endpoint" {
   value       = data.aws_db_instance.this.endpoint
   description = "string ||| The endpoint URL to access the Postgres instance."
@@ -43,6 +53,13 @@ output "db_admin_version" {
   description = "string ||| The version number of the pg-db-admin utility"
 }
 
+// Capability flag, not a version: access modules gate their ensure_role_password invocation on this
+// so plans never send the event to an older lambda that would reject it.
+output "db_admin_ensure_password" {
+  value       = true
+  description = "bool ||| Whether the db admin utility supports the ensure_role_password event (pg-db-admin >= 0.10)"
+}
+
 output "db_admin_invoker" {
   value       = module.db_admin.invoker
   description = "object({ name: string, access_key: string, secret_key: string }) ||| IAM User with explicit permissions to invoke db admin lambda function."
@@ -66,12 +83,10 @@ output "metrics_provider" {
 
 output "metrics_reader" {
   value = {
-    name       = aws_iam_user.log_reader.name
-    access_key = aws_iam_access_key.log_reader.id
-    secret_key = aws_iam_access_key.log_reader.secret
+    role_arn         = aws_iam_role.log_reader.arn
+    session_duration = 3600
   }
-  description = "object({ name: string, access_key: string, secret_key: string }) ||| An AWS User with explicit privilege to read logs/metrics from Cloudwatch."
-  sensitive   = true
+  description = "object({ role_arn: string, session_duration: number }) ||| An IAM role with explicit privilege to read logs and metrics from Cloudwatch. Assumable by the Nullstone agent."
 }
 
 output "metrics_mappings" {
